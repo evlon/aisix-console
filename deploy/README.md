@@ -563,9 +563,11 @@ traps:
    `index.json` made dockerd log `failed to parse image name as reference`, and
    `docker load` *still* exited 0 and printed a success line. Verify the id.
 
-**The image id is not a portable identity.** On a containerd-backed image store
-(e.g. Docker 29) the reported id is the *platform manifest digest*; on the
-classic store it is the *config digest*. So do not compare `.Id` across hosts, or
+**The image id is not a portable identity.** With the containerd snapshotter
+(measured on Docker 29.10.0, `Storage Driver: overlayfs`,
+`driver-type: io.containerd.snapshotter.v1`) the reported id is the *platform
+manifest digest*, while the config digest is a different value; on the classic
+store the id follows the config digest. So do not compare `.Id` across hosts, or
 against a release's index digest. What you care about is the code that runs:
 
 ```sh

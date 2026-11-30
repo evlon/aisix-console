@@ -468,7 +468,7 @@ docker image inspect aisix-console:rollback-<日期> --format '{{.Id}}'
 1. **`docker-archive` 形态（`manifest.json` + `<层>/layer.tar`）也能 load，但镜像 id 会变**——Docker 会重新序列化 config，字节等价就断了。OCI layout 保留 manifest 与 config 的原始字节，load 出来的 id 才等于 manifest digest。
 2. **`docker load` 打印 "Loaded image: …" 且退出码 0，不代表它打上了 tag。** `index.json` 里的 `org.opencontainers.image.ref.name` 写成非规范名字时，dockerd 日志里是 `failed to parse image name as reference`，而 `docker load` *仍然*退出 0、仍然打印成功行。要自己核对镜像 id。
 
-**镜像 id 不是可移植的身份。** 在 containerd 镜像库（例如 Docker 29）上，它报的是**平台 manifest digest**；在经典存储上则是**config digest**。所以不要跨机器比对 `.Id`，也不要拿它跟某个 release 的 index digest 比。你真正在乎的是跑起来的代码：
+**镜像 id 不是可移植的身份。** 用 containerd snapshotter 时（在 Docker 29.10.0、`Storage Driver: overlayfs`、`driver-type: io.containerd.snapshotter.v1` 上实测），它报的是**平台 manifest digest**，而 config digest 是另一个值；经典存储上 id 则与 config digest 同源。所以不要跨机器比对 `.Id`，也不要拿它跟某个 release 的 index digest 比。你真正在乎的是跑起来的代码：
 
 ```sh
 docker exec <容器> cat /app/package.json        # 版本
