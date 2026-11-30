@@ -493,7 +493,27 @@ const REFERENCES = [
       },
     },
   },
-  { kind: 'rate_limit_policies', field: 'scope_ref', target: 'api_keys', when: (row) => row.scope === 'api_key' },
+  // rate_limit_policy.rs: `scope` decides which collection `scope_ref` points
+  // into — a key, a model entry, a team (also for `team_member`, which is a
+  // team id plus a "the key must carry a user_id" rule), or a member.
+  // policy_index.rs maps `member` to `PolicyDimension::Member` (an
+  // `ApiKey.user_id`) and the rest to their own dimension, so every one of
+  // these is a uuid on a v2 file — a name left here never matches, and the
+  // policy then looks configured while nothing is limited.
+  {
+    kind: 'rate_limit_policies',
+    field: 'scope_ref',
+    targetFrom: {
+      field: 'scope',
+      map: {
+        api_key: 'api_keys',
+        model: 'models',
+        team: 'teams',
+        team_member: 'teams',
+        member: 'users',
+      },
+    },
+  },
   { kind: 'cache_policies', field: 'applies_to', target: 'api_keys', embed: 'api_key:' },
   // budgets.rs: `scope_ref` is "the id of the capped resource", and which
   // collection that is depends on `scope` (absent for `org`/`environment`/`tag`).

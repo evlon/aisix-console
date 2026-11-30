@@ -299,6 +299,7 @@ export default {
     rlActionDefault: 'default (reject)',
     cacheAdvanced: 'Advanced (JSON omitted when empty)',
     choose: 'Select…',
+    scopeRefId: 'Target UUID',
   },
   resources: {
     // See the note in zh-CN.js: `title` duplicated the shell's heading and the

@@ -305,6 +305,9 @@ export default {
     rlActionDefault: '默认（reject）',
     cacheAdvanced: '高级字段（JSON 留空不写）',
     choose: '选择…',
+    // Only reached for a scope the console cannot list (it lists all five, so
+    // in practice this is the free-text fallback for a value typed by hand).
+    scopeRefId: '对象 UUID',
   },
   resources: {
     // `hint`, `title` and the kindXxx/colXxx labels used to live here. The

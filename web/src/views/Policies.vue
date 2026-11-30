@@ -20,6 +20,10 @@ const activeKind = ref(KINDS[0].key);
 const entries = ref([]);
 const models = ref([]);
 const apiKeys = ref([]);
+// `scope_ref` points into a different collection per scope; the pickers below
+// only work if every one of those collections is loaded.
+const teams = ref([]);
+const users = ref([]);
 const loading = ref(false);
 const editing = ref(null); // { original, entry }
 const saving = ref(false);
@@ -35,14 +39,18 @@ const IDENTITY = { rate_limit_policies: 'name', cache_policies: 'name', guardrai
 async function load() {
   loading.value = true;
   try {
-    const [r, m, k] = await Promise.all([
+    const [r, m, k, tm, us] = await Promise.all([
       api.list(activeKind.value),
       api.list('models'),
       api.list('api_keys'),
+      api.list('teams'),
+      api.list('users'),
     ]);
     entries.value = r.entries ?? [];
     models.value = (m.entries ?? []).map((e) => e.display_name).filter(Boolean);
     apiKeys.value = (k.entries ?? []).map((e) => e.display_name || e.key_hash.slice(0, 8)).filter(Boolean);
+    teams.value = (tm.entries ?? []).map((e) => e.name).filter(Boolean);
+    users.value = (us.entries ?? []).map((e) => e.name).filter(Boolean);
   } catch (e) {
     lastResult.value = { ok: false, errors: [{ message: e.message }] };
   } finally {
@@ -740,7 +748,15 @@ onMounted(load);
               <option value="">{{ t('policies.choose') }}</option>
               <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
             </select>
-            <input v-else v-model="form.scope_ref" placeholder="team/member ID" />
+            <select v-else-if="form.scope === 'team' || form.scope === 'team_member'" v-model="form.scope_ref">
+              <option value="">{{ t('policies.choose') }}</option>
+              <option v-for="x in teams" :key="x" :value="x">{{ x }}</option>
+            </select>
+            <select v-else-if="form.scope === 'member'" v-model="form.scope_ref">
+              <option value="">{{ t('policies.choose') }}</option>
+              <option v-for="x in users" :key="x" :value="x">{{ x }}</option>
+            </select>
+            <input v-else v-model="form.scope_ref" :placeholder="t('policies.scopeRefId')" />
             <p v-if="FH('rate_limit_policies', 'scope_ref')" class="fh">{{ FH('rate_limit_policies', 'scope_ref') }}</p>
           </div>
           <div class="form-row">

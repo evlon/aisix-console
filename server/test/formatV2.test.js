@@ -310,10 +310,14 @@ test('scope_id resolves against whichever collection scope_type names', () => {
   assert.equal(v2.guardrail_attachments[1].scope_id, undefined);
 });
 
-test('scope_ref is only translated for scope=api_key', () => {
+// This test used to read `scope_ref is only translated for scope=api_key` and
+// asserted the model name survived into the v2 file. That was the defect
+// written down as intent: on a v2 file the model dimension is compared against
+// the model entry's uuid, so the row loaded clean and matched nothing.
+test('scope_ref is translated for a scope that names a model, not only for api_key', () => {
   const doc = { ...REF_DOC, rate_limit_policies: [{ name: 'rl', scope: 'model', scope_ref: 'm1' }] };
   const v2 = migrateToV2(doc);
-  assert.equal(v2.rate_limit_policies[0].scope_ref, 'm1');
+  assert.equal(v2.rate_limit_policies[0].scope_ref, deriveId('models', 'm1'));
 });
 
 test('applies_to only rewrites the api_key form, leaving all and model:<name>', () => {
@@ -353,4 +357,43 @@ test('the views never receive a stale v1 spelling on a v2 file', () => {
   const pr = externalizeRefs('passthrough_routes', v2.passthrough_routes[0], v2);
   assert.equal(pr.provider_key_id, undefined);
   assert.equal(pr.anonymous_key_id, undefined);
+});
+
+// `scope_ref` points into a different collection per scope (rate_limit_policy.rs
+// `PolicyScope`, read through policy_index.rs: member -> ApiKey.user_id,
+// team/team_member -> the team id, model -> the model entry id, api_key -> the
+// key entry id). Only the api_key branch used to be translated, so a model, team
+// or member left a NAME in a v2 file — and on a v2 file every one of those is a
+// uuid, with no sugar layer left to resolve it. The row loaded without a warning
+// and then matched nothing: a policy that looks configured and limits nothing.
+test('rate_limit_policies.scope_ref is translated for every scope it can name', () => {
+  const doc = {
+    _format_version: '2',
+    models: [{ id: '11111111-1111-4111-8111-111111111111', display_name: 'gpt-4o' }],
+    api_keys: [{ id: '22222222-2222-4222-8222-222222222222', display_name: 'local-dev' }],
+    teams: [{ id: '33333333-3333-4333-8333-333333333333', name: 'research' }],
+    users: [{ id: '44444444-4444-4444-8444-444444444444', name: 'zhangsan' }],
+  };
+  const cases = [
+    ['api_key', 'local-dev', '22222222-2222-4222-8222-222222222222'],
+    ['model', 'gpt-4o', '11111111-1111-4111-8111-111111111111'],
+    ['team', 'research', '33333333-3333-4333-8333-333333333333'],
+    // A team id plus the "the key must carry a user_id" rule, not a user id.
+    ['team_member', 'research', '33333333-3333-4333-8333-333333333333'],
+    ['member', 'zhangsan', '44444444-4444-4444-8444-444444444444'],
+  ];
+  for (const [scope, name, id] of cases) {
+    const row = { name: `p-${scope}`, scope, scope_ref: name, window: 'minute', max_requests: 60 };
+    const written = internalizeRefs('rate_limit_policies', row, doc, FORMAT_VERSION_V2);
+    assert.equal(written.scope_ref, id, `${scope} wrote a name into a v2 file`);
+    // and back out, so the picker shows the name instead of the uuid
+    assert.equal(externalizeRefs('rate_limit_policies', written, doc).scope_ref, name, `${scope} did not round-trip`);
+  }
+});
+
+test('a scope_ref naming nothing is rejected instead of saved as a dead policy', () => {
+  const doc = { _format_version: '2', teams: [], users: [], models: [], api_keys: [] };
+  const row = { name: 'p', scope: 'team', scope_ref: 'no-such-team', window: 'minute', max_requests: 1 };
+  const why = unresolvedReference('rate_limit_policies', row, doc, FORMAT_VERSION_V2);
+  assert.ok(why && why.includes('no-such-team'), `expected a rejection naming the missing team, got ${why}`);
 });
