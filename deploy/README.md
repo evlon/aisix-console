@@ -534,3 +534,45 @@ reports it** — you believe you rolled back and did not.
 docker tag <old image id> aisix-console:rollback-<date>
 docker image inspect aisix-console:rollback-<date> --format '{{.Id}}'
 ```
+
+## Pulling the image through a restricted network
+
+`ghcr.io` is not always reachable at a usable speed. Measured on a production
+host (2026-11-30, reported by the 910c operator and reproduced there):
+
+- a single connection settled at **9–18 KB/s** and then **hung silently** — six
+  minutes with zero bytes transferred, the socket still `ESTAB`, and `docker pull`
+  neither erroring nor timing out. 143 MB would have taken over three hours.
+- `ghcr.m.daocloud.io` refused outright; `ghcr.nju.edu.cn`,
+  `ghcr.dockerproxy.net` and `ghcr.1ms.run` returned `404` for this repository
+  (their `/v2/` endpoint answers, the repo is simply not mirrored).
+- **8–12 parallel range requests of 1–4 MB each: 1–4 MB/s** — the same 143 MB in
+  about five minutes. Each connection seems to get a short burst and then very
+  little.
+
+So the recipe is: fetch the layers in parallel chunks, verify each layer's
+`sha256` against the manifest, assemble an **OCI layout**, `docker load` it. Two
+traps:
+
+1. **A `docker-archive` (`manifest.json` + `<layer>/layer.tar`) loads too, but the
+   image id changes** — Docker re-serialises the config and byte equivalence is
+   gone. An OCI layout that keeps the manifest and config as the original bytes
+   loads with an id equal to the manifest digest.
+2. **`docker load` printing "Loaded image: …" and exiting 0 does not mean it
+   tagged anything.** A non-canonical `org.opencontainers.image.ref.name` in
+   `index.json` made dockerd log `failed to parse image name as reference`, and
+   `docker load` *still* exited 0 and printed a success line. Verify the id.
+
+**The image id is not a portable identity.** On a containerd-backed image store
+(e.g. Docker 29) the reported id is the *platform manifest digest*; on the
+classic store it is the *config digest*. So do not compare `.Id` across hosts, or
+against a release's index digest. What you care about is the code that runs:
+
+```sh
+docker exec <container> cat /app/package.json        # version
+docker exec <container> ls /app/web/dist/assets/     # bundle hashes
+```
+
+Compare a bundle hash against a local build of the same commit: that is a
+statement about the bytes serving requests, whereas the image id is a statement
+about a storage driver.
