@@ -454,6 +454,8 @@ export default {
     },
     byModel: '按模型',
     byKey: '按调用方密钥',
+    byKeyHint:
+      '密钥名称取自「调用方密钥」资源（按密钥 ID 对回），所以能直接看出是哪个使用者。已从资源里删除的密钥只显示 ID。',
     byClient: '按客户端类型',
     byClientHint:
       '来自网关的 aisix_llm_tokens_by_client_total（client_type × model × token_type）。token_type 只是同一批 token 的另一种切法，这里只取 total，否则会翻三倍。',
@@ -473,7 +475,7 @@ export default {
     colRemainingTokens: '剩余 Token',
     ratelimitTokens: '限流剩余 Token（按密钥 × 模型）',
     colModel: '模型',
-    colKey: '密钥 ID',
+    colKeyName: '调用方密钥',
     colRequests: '请求数',
     colTokens: 'Token',
     colSpend: '费用',

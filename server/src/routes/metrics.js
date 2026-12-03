@@ -3,6 +3,7 @@
 // /api auth guard. Usage data is computed from the SQLite snapshot store kept
 // by the collector in metrics.js.
 import { Router } from 'express';
+import { loadFileCached } from '../resources.js';
 import {
   parseRange,
   bucketSizeForRange,
@@ -16,6 +17,51 @@ import {
   trendHistogram,
   storeCoverage,
 } from '../metrics.js';
+
+// Usage rows carry the API key's UUID in the `api_key_id` label. That id is
+// stable across renames (good for joining) but tells a reader nothing about who
+// is behind it — the operator saw rows like
+// `15064583-3c7f-57fd-bb61-13b873dc52c5` and could not tell which consumer that
+// was. The console owns resources.yaml, so it can put the display_name back
+// next to the id here rather than making the UI guess.
+//
+// Deliberately not taken from the metrics labels: the gateway emits
+// `provider_key_name` and `user_name` but NOT `api_key_name` on the counters
+// (only the budget gauges carry it), so the label is unavailable exactly where
+// the breakdown needs it.
+export function apiKeyNameMap(doc) {
+  const names = new Map();
+  const rows = doc?.api_keys;
+  if (!Array.isArray(rows)) return names;
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const id = row.id;
+    // v2 files give every row a UUID `id`; that is what the gateway stamps on
+    // the samples. A row without one cannot be joined, so skip it.
+    if (typeof id !== 'string' || id === '') continue;
+    const name = row.display_name;
+    if (typeof name === 'string' && name.trim() !== '') names.set(id, name.trim());
+  }
+  return names;
+}
+
+// Best-effort: a missing or unreadable resources.yaml must not break the usage
+// page. Unresolved ids simply stay unresolved and the UI falls back to the id.
+async function loadApiKeyNames(filePath) {
+  if (!filePath) return new Map();
+  try {
+    const loaded = await loadFileCached(filePath);
+    if (!loaded.ok) return new Map();
+    return apiKeyNameMap(loaded.doc);
+  } catch {
+    return new Map();
+  }
+}
+
+function nameOf(names, id) {
+  if (typeof id !== 'string' || id === '') return null;
+  return names.get(id) ?? null;
+}
 
 const SPEND_DIVISOR = 1e6; // micro-USD -> USD
 
@@ -116,9 +162,10 @@ export function metricsRouter(ctx) {
     res.json(metrics.getState());
   });
 
-  router.get('/summary', (req, res) => {
+  router.get('/summary', async (req, res) => {
     const db = metrics.getDb();
     if (!db) return res.status(503).json({ error: 'metrics store 未就绪', state: metrics.getState() });
+    const keyNames = await loadApiKeyNames(ctx.cfg.resourcesFile);
     const seconds = parseRange(req.query.range);
     const to = Math.floor(Date.now() / 1000);
     const from = to - seconds;
@@ -188,6 +235,7 @@ export function metricsRouter(ctx) {
         const spend = counterDelta(db, 'aisix_llm_spend_micro_usd_total', filter, from, to) / SPEND_DIVISOR;
         return {
           api_key_id,
+          api_key_name: nameOf(keyNames, api_key_id),
           requests: reqs,
           inputTokens: counterDelta(db, TOKENS_IN, filter, from, to),
           outputTokens: counterDelta(db, TOKENS_OUT, filter, from, to),
@@ -228,9 +276,16 @@ export function metricsRouter(ctx) {
       byModel,
       byKey,
       byClient,
-      budgets: budgetRows(db),
+      budgets: budgetRows(db).map((b) => ({
+        ...b,
+        // The budget gauges usually carry api_key_name already; when they do
+        // not, resolve it the same way the usage breakdown does so a row never
+        // identifies its target by bare UUID.
+        name: b.name ?? nameOf(keyNames, b.api_key_id),
+      })),
       ratelimitRemainingTokens: latestGaugesByLabel(db, RATELIMIT_REMAINING_TOKENS).map((r) => ({
         api_key_id: r.labels.api_key_id ?? null,
+        api_key_name: nameOf(keyNames, r.labels.api_key_id),
         model: r.labels.model ?? null,
         remaining: r.value,
       })),

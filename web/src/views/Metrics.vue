@@ -331,10 +331,11 @@ onBeforeUnmount(stopPolling);
     <!-- by key -->
     <div v-if="hasData && summary.byKey?.length" class="card">
       <h3 style="margin-top: 0">{{ t('metrics.byKey') }}</h3>
+      <p class="muted" style="margin-top: -6px; font-size: 12px">{{ t('metrics.byKeyHint') }}</p>
       <table>
         <thead>
           <tr>
-            <th>{{ t('metrics.colKey') }}</th>
+            <th>{{ t('metrics.colKeyName') }}</th>
             <th>{{ t('metrics.colRequests') }}</th>
             <th>{{ t('metrics.colInputTokens') }}</th>
             <th>{{ t('metrics.colOutputTokens') }}</th>
@@ -345,7 +346,10 @@ onBeforeUnmount(stopPolling);
         </thead>
         <tbody>
           <tr v-for="k in summary.byKey" :key="k.api_key_id">
-            <td>{{ k.api_key_id }}</td>
+            <td>
+              <div>{{ k.api_key_name || k.api_key_id }}</div>
+              <div v-if="k.api_key_name" class="muted key-id">{{ k.api_key_id }}</div>
+            </td>
             <td>{{ fmtNum(k.requests) }}</td>
             <td>{{ fmtNum(k.inputTokens) }}</td>
             <td>{{ fmtNum(k.outputTokens) }}</td>
@@ -412,14 +416,17 @@ onBeforeUnmount(stopPolling);
         <table>
           <thead>
             <tr>
-              <th>{{ t('metrics.colKey') }}</th>
+              <th>{{ t('metrics.colKeyName') }}</th>
               <th>{{ t('metrics.colModel') }}</th>
               <th>{{ t('metrics.colRemainingTokens') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(r, i) in summary.ratelimitRemainingTokens" :key="i">
-              <td>{{ r.api_key_id || '—' }}</td>
+              <td>
+                <div>{{ r.api_key_name || r.api_key_id || '—' }}</div>
+                <div v-if="r.api_key_name" class="muted key-id">{{ r.api_key_id }}</div>
+              </td>
               <td>{{ r.model || '—' }}</td>
               <td>{{ fmtNum(r.remaining) }}</td>
             </tr>
@@ -431,6 +438,13 @@ onBeforeUnmount(stopPolling);
 </template>
 
 <style scoped>
+/* The id is kept under the name so a row stays traceable back to the exact
+   resource, without making the reader scan UUIDs to find out who it is. */
+.key-id {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: 0.7;
+}
 .range-btn {
   padding: 5px 12px;
   font-size: 13px;

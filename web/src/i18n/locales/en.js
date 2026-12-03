@@ -445,6 +445,8 @@ export default {
     },
     byModel: 'By model',
     byKey: 'By API key',
+    byKeyHint:
+      'Key names come from the API-key resource, joined on the key id, so a row says who it is instead of showing a bare UUID. Keys since deleted from the resource show their id only.',
     byClient: 'By client type',
     byClientHint:
       'From the gateway’s aisix_llm_tokens_by_client_total (client_type × model × token_type). token_type is another slice of the SAME tokens, so only `total` is read here — otherwise the numbers triple.',
@@ -465,7 +467,7 @@ export default {
     colRemainingTokens: 'Tokens left',
     ratelimitTokens: 'Remaining rate-limit tokens (key × model)',
     colModel: 'Model',
-    colKey: 'Key ID',
+    colKeyName: 'API key',
     colRequests: 'Requests',
     colTokens: 'Tokens',
     colSpend: 'Spend',
